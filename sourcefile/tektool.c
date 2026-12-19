@@ -180,6 +180,148 @@ static int write_memory(uint32_t addr, uint8_t *buf, int len)
 	return 0;
 }
 
+//  Flash funktion, der 68k code zur Tek hochlädt und dann mit passende F-Kommando flashen.
+static int flashing_memory(uint32_t addr, uint8_t *buf, int len)
+{
+	struct memory_write_cmd cmd;
+	struct cmd_hdr hdr;
+	uint16_t responselen;
+	uint8_t status;                             /* neu: Status-Byte vom Geraet */
+	char c;
+
+	memset(&cmd, 0, sizeof(cmd));
+	cmd.hdr.cmd = 'F';
+	cmd.hdr.len = cpu_to_be16(len + 8);
+	cmd.addr = cpu_to_be32(addr);
+	cmd.len = cpu_to_be32(len);
+
+	memcpy(cmd.buf, buf, len);
+
+	build_csum((struct cmd_hdr *)&cmd);
+	if (debug > 1)
+		hexdump(&cmd, len + 12);
+
+	ibwrt (Dev, &cmd, len + 12);
+	if (ibsta & ERR) {
+		fprintf(stderr, "%s: writing command failed\n", __FUNCTION__);
+		return -1;
+	}
+
+	ibrd(Dev, &c, 1);
+	if (ibcntl != 1 || c != '+')
+
+	{
+	fprintf(stderr, "%s: response reading failed\n", __FUNCTION__);
+	return -1;
+	}	
+
+	ibrd(Dev, &hdr, sizeof(struct cmd_hdr));
+	if (ibsta & ERR)
+	{	
+		fprintf(stderr, "%s: response reading failed\n", __FUNCTION__);
+		return -1;
+	}
+
+	if (ibcntl < (signed)sizeof(hdr))
+	{
+		fprintf(stderr, "%s: short header\n", __FUNCTION__);
+		return -1;
+	}
+
+	/* neu: Antwort muss '=' mit genau 1 Byte Status sein.
+	   ROM-'F' (Programmer laeuft nicht) antwortet mit Laenge 4. */
+	responselen = be16_to_cpu(hdr.len);
+	if (hdr.cmd != '=' || responselen != 1) {
+		fprintf(stderr, "%s: invalid response: %c len %d (programmer not running?)\n",
+			__FUNCTION__, hdr.cmd, responselen);
+		return -1;
+	}
+
+	ibrd(Dev, &status, 1);                      /* neu: Status-Byte lesen   */
+	if (ibsta & ERR)
+	{
+		fprintf(stderr, "%s: status reading failed\n", __FUNCTION__);
+		return -1;
+	}
+
+	c = '+';
+	ibwrt(Dev, &c, 1);                          /* Antwort quittieren       */
+
+	if (status) {
+		fprintf(stderr, "\n%s: flash status %02x at block %08lx\n",
+			__FUNCTION__, status, (unsigned long)addr);
+		return -2;                     /* Flash-Fehler: melden, nicht abbrechen */
+	}
+}
+/* Statusbyte der F-Antwort (FQPP.BIN / FWSM.BIN)
+
+Status-Bit   Wert              Bedeutung
+--------------------------------------------------------------------------
+-            00h               Block programmiert und geprueft
+Bit 0-3      01h/02h/04h/08h   Byte-Spur D0-7 / D8-15 / D16-23 / D24-31 fehlerhaft
+                               QPP:  nach 25 Pulsen falsch (auch: nicht geloescht)
+                               WSM:  Statusfehler SR.4 / SR.3 (160S5 auch SR.1)
+                               16-Bit-Chips (016SA, 160S5), Statusfehler:
+                                     01h = Chip D0-15, 04h = Chip D16-31
+Bit 4        10h               Adresse oder Anzahl nicht durch 4 teilbar,
+                               oder Anzahl groesser als Paketlaenge - 8
+Bit 5        20h               WSM: Zeitueberschreitung, SR.7 (bereit) kommt nicht
+Bit 6        40h + Bit 0-3     WSM: nach dem Schreiben gelesen != Soll (Vergleich)
+                               16-Bit-Chips: Chip D0-15 = 43h, Chip D16-31 = 4Ch
+                               (bei 16 Bit sind beide Byte-Spuren eines Chips betroffen)
+Bit 7        -                 unbenutzt
+
+Anzahl 0: kein Flash-Zugriff, Status 00h.
+*/
+
+struct call_cmd
+	{
+	struct cmd_hdr hdr;
+	uint32_t nargs;                             /* Anzahl Argumente (0)      */
+	uint32_t mode;                              /* Schalter 0 = direkter JSR */
+	uint32_t func;                              /* Startadresse              */
+	};
+
+static int start_function(uint32_t func)
+{
+	struct call_cmd cmd;
+	struct cmd_hdr hdr;
+	char c;
+
+	memset(&cmd, 0, sizeof(cmd));
+	cmd.hdr.cmd = 'B';
+	cmd.hdr.len = cpu_to_be16(12);
+	cmd.nargs = cpu_to_be32(0);
+	cmd.mode = cpu_to_be32(0);
+	cmd.func = cpu_to_be32(func);
+
+	build_csum((struct cmd_hdr *)&cmd);
+	if (debug > 1)
+		hexdump(&cmd, 16);
+
+	ibwrt (Dev, &cmd, 16);
+	if (ibsta & ERR) {
+		fprintf(stderr, "%s: writing command failed\n", __FUNCTION__);
+		return -1;
+	}
+
+	ibrd(Dev, &c, 1);
+	if (ibcntl != 1 || c != '+') {
+		fprintf(stderr, "%s: response reading failed\n", __FUNCTION__);
+		return -1;
+	}
+
+	ibrd(Dev, &hdr, sizeof(struct cmd_hdr));
+	if ((ibsta & ERR) || ibcntl < (signed)sizeof(hdr) || hdr.cmd != '=') {
+		fprintf(stderr, "%s: invalid response\n", __FUNCTION__);
+		return -1;
+	}
+	c = '+';
+	ibwrt(Dev, &c, 1);
+	return 0;
+}
+
+
 static int read_memory(uint32_t addr, uint8_t *buf, int len)
 {
 	
@@ -497,8 +639,22 @@ int main(int argc, char **argv)
 	
 //added zero_fill	
 	if (zero_fill_op)
-	{	printf("addr: 0x%08x\r", (base));
-		if (zero_fill(base) == -1)
+	{	
+		if ((Ven_Dev_ID) ==0){
+			if(flash_identify (0x1000000) == -1) {
+				fprintf(stderr, "\nflash identify failed");
+				return 1;
+			}
+	//68k code flash uploading
+			if(flash_program (base)) {
+				fprintf(stderr, "\n68k flasher upload failed");
+				return 1;
+			}
+		printf ("\nFlash program process run\n");
+		}
+
+		printf("addr: 0x%08x\r", (base));
+			if (zero_fill(base) == -1)
 		{
 			fprintf(stderr, "\nzero fill failed");
 			return -1;
@@ -577,30 +733,33 @@ int main(int argc, char **argv)
 	}
 	 else if (flash_write_op)
 		{
-		
-		len = MIN(512, base + length -addr);
-		readlen = fread(buf, 1, len, file);
-		if (readlen == 0){
-			printf("\rbreak , program stopped");
+			
+		if ((Ven_Dev_ID) ==0){
+			if(flash_identify (0x1000000) == -1) {
+				fprintf(stderr, "\nflash identify failed");
+				return 1;
+			}
+//68k code flash uploading
+			if(flash_program (base)) {
+				fprintf(stderr, "\n68k flasher upload failed");
+				return 1;
+			}
+		printf ("\nFlash program process run\n");
+		}
 
-			break;}
+
+			
+		readlen = fread(buf, 1, len, file);
+		if (readlen == 0)
+			break;
 		if (readlen == -1) {
 			fprintf(stderr, "\nread: %s", strerror(errno));
 			return 1;
 		}
-
-//		if (readlen < 512)
-//		{
-			for(i = 0; i < readlen; i += 4)
-				{
-				if (flash_program(addr + i, ((uint32_t *)buf)[i / 4]) == -1) {
-					fprintf(stderr, "\nflash programming 4 bytes failed");
-					return 1;
-				}
+		if (flashing_memory(addr, buf, readlen) == -1)    /* nur Protokollfehler brechen ab */
+			return 1;
 
 
-			}
-//		}
 //		 else
 /*		{
 		if (flash_program_page(addr, buf) == -1)
@@ -609,7 +768,11 @@ int main(int argc, char **argv)
 			return 1;
 			}
 		}
-*/		addr += readlen;
+		
+		
+*/		
+// Fortschritt-Anzeige
+		addr += readlen;
 		if ((addr % 0x100) == 0)
 			{
 			time(&now);

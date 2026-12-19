@@ -1,6 +1,6 @@
 // special library for old flash type as  28F010 and 28F020.
 #include "28F0x0_flash.h"
-
+#define  erase_try  100
 static int flash_erase_28F010(uint32_t base) {
 	int ret = -1;
 //			printf("addr: 0x%08x\n", (base));
@@ -12,22 +12,22 @@ static int flash_erase_28F010(uint32_t base) {
 //	if (flash_00_program (base , _28F010_size , 25)== -1)
 //		goto out;
 // bulk erase flash	 & FF verify 
-	if (flash_erase_28F0x0(base , _28F010_size , 200) == -1)
-		goto out;
+	if (flash_erase_28F0x0(base , _28F010_size , erase_try) == -1)
+//		goto out;
 	printf("\n1/3 flash successful erase\n");	
 // base 0x108 0000
 //	if (flash_00_program ((base + _28F010_size) , _28F010_size , 25 )== -1)
 //		goto out;
 	
-	if (flash_erase_28F0x0((base + _28F010_size) , _28F010_size , 200) == -1)
-		goto out;
+	if (flash_erase_28F0x0((base + _28F010_size) , _28F010_size , erase_try) == -1)
+//		goto out;
 // base 0x110 0000
 	printf("\n2/3 flash successful erase\n");	
 	
 //	if (flash_00_program ((base + (_28F010_size * 2)), _28F010_size , 25 )== -1)
 //		goto out;
 
-	if (flash_erase_28F0x0((base + (_28F010_size * 2)) , _28F010_size , 200) == -1)
+	if (flash_erase_28F0x0((base + (_28F010_size * 2)) , _28F010_size , erase_try) == -1)
 		goto out;
 
 	printf("\n3/3 flash successful erase\n");	
@@ -50,20 +50,20 @@ static int flash_erase_28F020(uint32_t base) {
 //	if (flash_00_program (base, _28F020_size,25 )== -1)
 //		goto out;
 // bulk erase flash	& FF verify
-	if (flash_erase_28F0x0(base , _28F020_size , 200) == -1)
-		goto out;
+	if (flash_erase_28F0x0(base , _28F020_size , erase_try) == -1)
+//		goto out;
 	printf("\n1/3 flash successful erase\n");	
 // base 0x110 0000
 //	if (flash_00_program ((base+_28F020_size), _28F020_size,25 )== -1)
 //		goto out;
-	if (flash_erase_28F0x0((base + _28F020_size) , _28F020_size , 200) == -1)
-		goto out;
+	if (flash_erase_28F0x0((base + _28F020_size) , _28F020_size , erase_try) == -1)
+//		goto out;
 // base 0x120 0000
 	printf("\n2/3 flash successful erase\n");	
 	
 //	if (flash_00_program ((base+(_28F020_size*2)), _28F020_size,25 )== -1)
 //		goto out;
-	if (flash_erase_28F0x0((base + (_28F020_size * 2)) , _28F020_size , 200) == -1)
+	if (flash_erase_28F0x0((base + (_28F020_size * 2)) , _28F020_size , erase_try) == -1)
 		goto out;
 	
 	printf("\n3/3 flash successful erase\n");	
@@ -75,152 +75,7 @@ out:
 }
 
 
-//bytewise flashing program (flash is slow with write (up to 100µs cycle))
-static int flash_program_28F0x0(uint32_t base, uint32_t data, uint32_t flash_size)
-{
-	int i, ret = -1;
-	
-	uint32_t data_array[2];			// faster algorithm
-	
-	data_array[0] = 0x40404040;		// faster algorithm		//  confirm flash
-	data_array[1] = data;			// faster algorithm
-	if (base == 0x1000000) 	{		// faster algorithm		// only at 0x1000000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash1 CE disabled)
-		if (flash_command(base, 0x40) == -1)
-			goto out;	
-		if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-			goto out;
-	}
-	else if (base == (0x1000000 + flash_size)) {			// only at 0x1800000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash2 CE disabled)
-		if (flash_command((base -flash_size), 0xFF) == -1)  // flash at 0x1000000 reset
-			goto out;
-		
-		if (flash_command(base, 0x40) == -1)
-			goto out;
-		if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-			goto out;
-	}
-	else if (base == (0x1000000 + (flash_size*2))) {			// only at 0x110000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash3 CE disabled)
-		if (flash_command((base - flash_size), 0xFF) == -1)		// flash at 0x1800000 reset
-			goto out;
 
-		if (flash_command(base, 0x40) == -1)
-			goto out;
-		if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-			goto out;
-	}
-	else {														// faster algorithm
-		if (write_memory((base-0x4), (uint8_t *)&data_array, sizeof(data_array)) == -1) 
-			goto out;
-	}
-
-	ret = 0;
-out:
-	
-		
-	return ret;
-}
-
-
-// flash & verify algorithm isn't using, because  it is very slow)
-static int flash_program_verify_28F0x0(uint32_t base, uint32_t data, uint32_t flash_size)
-{
-	int i, ret = -1;
-	
-	uint32_t data_array[2];			// faster algorithm
-	
-	data_array[0] = 0x40404040;		// faster algorithm		//  confirm flash
-	data_array[1] = data;			// faster algorithm
-	if (base == 0x1000000) 	{		// faster algorithm		// only at 0x1000000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash CE disabled)
-		if (flash_command(base, 0x40) == -1)
-			goto out;	
-		if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-			goto out;
-	}
-	else if (base == (0x1000000 + flash_size)) {			// faster algorithm		// only at 0x1800000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash CE disabled)
-		if (flash_command((base -flash_size), 0xFF) == -1)
-			goto out;
-		
-		if (flash_command(base, 0x40) == -1)
-			goto out;
-		if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-			goto out;
-	}
-	else if (base == (0x1000000 + (flash_size*2))) {			// faster algorithm		// only at 0x110000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash CE disabled)
-		if (flash_command((base - flash_size), 0xFF) == -1)
-			goto out;
-
-		if (flash_command(base, 0x40) == -1)
-			goto out;
-		if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-			goto out;
-	}
-//fast flash program (8byte in one telegram instead  4 byte per telegram)
-	else {
-		if (write_memory((base-0x4), (uint8_t *)&data_array, sizeof(data_array)) == -1) // faster algorithm
-			goto out;
-	}
-// flash program verify
-uint32_t	buf = 0xc0c0c0c0;
-	if (write_memory(base, (uint8_t *)&buf, sizeof(buf)) == -1)
-		goto out;
-	usleep (6);
-// read  flash program verify
-	if (read_memory(base,(uint8_t *)buf, 4) == -1)
-		goto out;
-	if (buf != data){
-		printf("data mismatch\r");
-	goto out;}
-	ret = 0;
-out:
-	return ret;
-
-}
-
-
-
-static int flash_00_program(uint32_t base ,uint32_t flash_size , int tries)  
-// size  = size of flash, 28F010 * 4 = 0x80000 , 28F020 * 4 = 0x100000
-{
-	uint32_t buf = 0;
-	int ret = -1;
-	uint32_t addr_count = 0;
-	time_t start, now;
-	
-	time(&start);
-top:
-	while(1) {
-// filling of flash with zero.		
-		if(flash_program_28F0x0 ((base + addr_count), buf, flash_size) == -1)  
-//		if(flash_program_verify_28F0x0 ((addr_count + base), buf, flash_size) == -1)  
-			goto try;  		// if flash program error, then decrement try-counter(tries)
-		addr_count ++;
-		addr_count ++;
-		addr_count ++;
-		addr_count ++;
-		if ((addr_count & 0xFF)==0){
-			time(&now);
-			fprintf(stderr, "\r%06x/%06x, %3d%% %4ds", addr_count,  flash_size, ((addr_count) * 100) / flash_size, (int)(now - start));
-		}
-// last address? Yes -while break;	
-		if ((addr_count&0xFFFFFF) == flash_size)    
-			break;
-		}
-// set flash to read array.		
-	if (flash_command(base, 0xFF) == -1)		
-		goto out;
-	
-	ret = 0;
-out:
-	return ret;
-	
-try:
-	printf("addr: 0x%08x", (base+ addr_count));
-	printf("tries: %04d\n", tries);
-	tries --;
-	if ((tries) != 0)
-		goto top;
-	goto out;
-}
 
 static int flash_erase_28F0x0(uint32_t base, uint32_t flash_size, int tries){
 	
@@ -295,8 +150,8 @@ safe_erase = (tries - try)/4;
 		if (flash_command(base, 0xFF) == -1)
 			goto out;
 		usleep (100000);
-		printf("\r %2d", safe_erase);
 		safe_erase -- ;
+		printf("\r %2d", safe_erase);
 	}
 	
 	
@@ -307,7 +162,7 @@ out:
 
 
 
-// for flash erase FF-verify  (don't modified it, otherwise flash will be  unuseable/destroyed with overearsing )
+
 static int flash_FF_verify_fast(uint32_t base, uint32_t size, uint32_t try, uint32_t *fail_addr , uint32_t *safe_erase){
 
 int  ret = -1;

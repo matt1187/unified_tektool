@@ -1,13 +1,13 @@
 #include "flash.h"
 #include "28F0x0_flash.c"
-
+#include "flashbin.h"
 
 
 static uint32_t Ven_Dev_ID ;
 static int abort_requested1 = 0;
 
-// for only 28F008SA flash.
-static int flash_command_8bit(uint32_t base, uint8_t cmd)   
+
+static int flash_command_8bit(uint32_t base, uint8_t cmd)   // for only 28F008SA flash.
 	{
 	uint8_t buf[4];
 
@@ -24,8 +24,7 @@ static int flash_command_8bit(uint32_t base, uint8_t cmd)
 	}
 	return 0;
 }
- 
- // for 28F010/020 flash, zeroing before erasing
+
 static int zero_fill (uint32_t base){
 	
 	int ret = -1;
@@ -39,16 +38,20 @@ static int zero_fill (uint32_t base){
 			goto out;
 		printf ("\nFlash zero fill run\n");
 		}
-	switch (Ven_Dev_ID){
-	/*	case 0x89a0:  { if(flash_program_28F016SA(base, data)) goto out; break;}
-		case 0x89a2:  { if(flash_program_28F008SA(base, data)) goto out; break;}
-		case 0xb0d0:  { if(flash_program_28F160S5(base, data)) goto out; break;}
-	*/	case 0x01a7:  { if(flash_00_program(base, (3 * _28F010_size), 10)) goto out; break;}		// AMD 28F010
-		case 0x89b4:  { if(flash_00_program(base, (3 * _28F010_size), 10)) goto out; break;}		// Intel 28F010
-		case 0x012a:  { if(flash_00_program(base, (3 * _28F020_size), 10)) goto out; break;}		// AMD 28F020
-		case 0x89bd:  { if(flash_00_program(base, (3 * _28F020_size), 10)) goto out; break;}		// Intel 28F020
+
+		
+		switch (Ven_Dev_ID){
+		case 0x89a0:						// 28F016SA
+		case 0x89a2:						// 28F008SA
+		case 0xb0d0:  { printf("\nzero fill not required for this flash (WSM)\n"); break;}	// 28F160S5
+	
+		case 0x01a7:  { if(flash_zero(base,_28F010_size)) goto out; break;}		// AMD 28F010
+		case 0x89b4:  { if(flash_zero(base,_28F010_size)) goto out; break;}		// Intel 28F010
+		case 0x012a:  { if(flash_zero(base,_28F020_size)) goto out; break;}		// AMD 28F020
+		case 0x89bd:  { if(flash_zero(base,_28F020_size)) goto out; break;}		// Intel 28F020
 		default: goto out; break;
 		}
+		
 	ret = 0;	
 out:	
 	return ret;
@@ -56,7 +59,36 @@ out:
 	
 }
 
-// read of flash ID
+
+
+
+static int flash_zero(uint32_t base, uint32_t size)	// size = Groesse EINER Bank
+{
+	uint8_t zero[512];
+	uint32_t adr;
+	time_t start, now;
+
+	memset(zero, 0, sizeof(zero));
+	time(&start);
+	for (adr = 0; adr < 3 * size; adr += 512) {		// 3 Baenke
+		if (flashing_memory(base + adr, zero, 512) == -1)
+			return -1;
+		if ((adr % 0x100) == 0) {
+			time(&now);
+			fprintf(stderr, "\r%06x/%06x, %3d%% %4ds", adr, 3 * size, (adr * 100) / (3 * size), (int)(now - start));
+		
+
+		}
+	}
+	
+	flash_command(base, 0xff);
+	printf("\nFlash zero filled.");
+	return 0;
+}
+
+
+
+
 static int flash_identify(uint32_t base)
 {
 	uint32_t Vendor_ID = 0 ;
@@ -93,7 +125,7 @@ static int flash_identify(uint32_t base)
 										//0xa2a2a2a2  = 28F008SA
 										//0xd000d000  = 28F160S5
 									
-	Ven_Dev_ID = ((Device_ID>>8) & 0xFF) | (Vendor_ID & 0xFF00);   // first  byte is dev_ID ,upper byte is manufacture ID)
+	Ven_Dev_ID = ((Device_ID>>8) & 0xFF) | (Vendor_ID & 0xFF00);   // first both nibble is dev_ID ,upper nibble is manufacture ID)
 										//0x01a7  = 28F010 (AMD)				
 										//0x012a  = 28F020 (AMD)				
 										//0x89b4  = 28F010 (intel)				
@@ -128,9 +160,7 @@ out:
 	return ret;
 }
 
-
-// bytewise programming, there is highly optimizied for flashing speedup  (using small 68k code or block programming)
-static int flash_program (uint32_t base, uint32_t data) 
+static int flash_program (uint32_t base) 
 {
 	int ret = -1;
 	
@@ -138,21 +168,17 @@ static int flash_program (uint32_t base, uint32_t data)
 		printf("wrong base address, program stopped\n");  // if  base address is wrong (only 0x100 0000 allowed) 
 		goto out;
 	}
-	if ((Ven_Dev_ID) ==0){
-		if(flash_identify (0x1000000) == -1)
-			goto out;
-		printf ("\nFlash program process run\n");
-		}
+
 
 		
 	switch (Ven_Dev_ID){
-	case 0x89a0:  { if(flash_program_28F016SA(base, data)) goto out; break;}
-	case 0x89a2:  { if(flash_program_28F008SA(base, data)) goto out; break;}
-	case 0xb0d0:  { if(flash_program_28F160S5(base, data)) goto out; break;}
-	case 0x01a7:  { if(flash_program_28F0x0(base, data,_28F010_size)) goto out; break;}		// AMD 28F010
-	case 0x89b4:  { if(flash_program_28F0x0(base, data,_28F010_size)) goto out; break;}		// Intel 28F010
-	case 0x012a:  { if(flash_program_28F0x0(base, data,_28F020_size)) goto out; break;}		// AMD 28F020
-	case 0x89bd:  { if(flash_program_28F0x0(base, data,_28F020_size)) goto out; break;}		// Intel 28F020
+	case 0x89a0:  { if(flasher_upload(WSM)) goto out; break;}
+	case 0x89a2:  { if(flasher_upload(WSM)) goto out; break;}
+	case 0xb0d0:  { if(flasher_upload(WSM)) goto out; break;}
+	case 0x01a7:  { if(flasher_upload(QPP)) goto out; break;}		// AMD 28F010
+	case 0x89b4:  { if(flasher_upload(QPP)) goto out; break;}		// Intel 28F010
+	case 0x012a:  { if(flasher_upload(QPP)) goto out; break;}		// AMD 28F020
+	case 0x89bd:  { if(flasher_upload(QPP)) goto out; break;}		// Intel 28F020
 	
 	default: goto out; break;
 	}
@@ -162,105 +188,52 @@ out:
 }
 
 
-static int flash_program_28F008SA(uint32_t base, uint32_t data)
+static int flasher_upload(int m68kcode)
 {
-	int i, ret = -1;
-
-	uint32_t data_array[2];			// faster algorithm
-	
-	data_array[0] = 0x40404040;		// faster algorithm		//  confirm flash
-	data_array[1] = data;			// faster algorithm
-	if (base == 0x1000000) 			// faster algorithm		// only at 0x1000000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash CE disabled)
-		if (flash_command(base, 0x40) == -1)
-			goto out;
-
-//	if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-	if (write_memory((base-0x4), (uint8_t *)&data_array, sizeof(data_array)) == -1) // faster algorithm
-		goto out;
-
-//	if (flash_wait_sr_write(base, 0x8080, 0x8080, 1000) == -1)
-//		goto out;
-
-	ret = 0;
-out:
-
-	return ret;
-}
-
-
-static int flash_program_28F016SA(uint32_t base, uint32_t data)
-{
-	int i, ret = -1;
-
-	uint32_t data_array[2];			// faster algorithm
-	
-	data_array[0] = 0x40404040;		// faster algorithm		//  confirm flash
-	data_array[1] = data;			// faster algorithm
-	if (base == 0x1000000) 			// faster algorithm		// only at 0x1000000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash CE disabled)
-		if (flash_command(base, 0x40) == -1)
-			goto out;
-
-//	if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-	if (write_memory((base-0x4), (uint8_t *)&data_array, sizeof(data_array)) == -1) // faster algorithm
-		goto out;
-
-//	if (flash_wait_sr_write(base, 0x0080, 0x0080, 1000) == -1)
-//		goto out;
-	ret = 0;
-out:
-
-	return ret;
-}
-
-static int flash_program_28F160S5(uint32_t base, uint32_t data)
-{
-	int i, ret = -1;
-	
-	uint32_t data_array[2];			// faster algorithm
-	
-	data_array[0] = 0x40404040;		// faster algorithm		//  confirm flash
-	data_array[1] = data;			// faster algorithm
-	if (base == 0x1000000) 			// faster algorithm		// only at 0x1000000 extra command, why : base-0x4 at frist = 0x0FFFFFF, flash CE disabled)
-		if (flash_command(base, 0x40) == -1)
-			goto out;
-
-//	if (write_memory((base), (uint8_t *)&data, sizeof(data)) == -1)
-	if (write_memory((base-0x4), (uint8_t *)&data_array, sizeof(data_array)) == -1) // faster algorithm
-		goto out;
-
-//	if (flash_wait_sr_write(base, 0x0080, 0x0080, 1000) == -1)
-//		goto out;
-
-	ret = 0;
-out:
-	
-		
-	return ret;
-}
-
-
-static int flash_wait_sr_write(uint32_t base, uint16_t mask, uint16_t result, int tries)
-	{
-	uint32_t buf;
-	uint32_t _mask = (mask << 16) | mask;
-	uint32_t _result = (result << 16) | result;
 	int ret = -1;
+	char *name;
+	FILE *f;
+	uint8_t code[1016];                     /* max. Daten in einem M-Paket */
+	int n;
 
-	while(tries-- && !abort_requested1)
-	{
-		if (read_memory(base, (uint8_t *)&buf, sizeof(buf)) == -1)
-			goto out;
-		if ((be32_to_cpu(buf) & _mask) == _result)
-			break;
+	switch (m68kcode){
+	case QPP:  { name = "FQPP.BIN"; break;}         // 28F010 / 28F020
+	case WSM:  { name = "FWSM.BIN"; break;}         // 28F008SA ...
+	default:   { printf("\nunknown 68k code type"); goto out;}
 	}
 
-	
-	if (!tries || abort_requested1)
-		return -1;
+	f = fopen(name, "rb");
+	if (f == NULL) {                   /* keine Datei: eingebauten Code nehmen */
+		const unsigned char *src = (m68kcode == QPP) ? fqpp_bin : fwsm_bin;
+		n = (m68kcode == QPP) ? (int)sizeof(fqpp_bin) : (int)sizeof(fwsm_bin);
+		memcpy(code, src, n);
+		name = (m68kcode == QPP) ? "FQPP (built-in)" : "FWSM (built-in)";
+	} else {                           /* Datei vorhanden: sie hat Vorrang */
+		n = fread(code, 1, sizeof(code), f);
+		if (n == sizeof(code) && fgetc(f) != EOF) {     // passt nicht in ein M-Paket
+			fprintf(stderr, "\n%s too large (max %d bytes)", name, (int)sizeof(code));
+			fclose(f);
+			goto out;
+		}
+		fclose(f);
+		if (n <= 0) {
+			fprintf(stderr, "\n%s empty or unreadable", name);
+			goto out;
+		}
+	}
+
+// M: Code ins Kernel-RAM laden
+	if (write_memory(FLASHER_ADDR, code, n) == -1)
+		goto out;
+// B: Code starten, ab hier laeuft die eigene Schleife mit F
+	if (start_function(FLASHER_ADDR) == -1)
+		goto out;
+
+	printf("\n%s loaded to 0x%06lx (%d bytes)\n", name, (unsigned long)FLASHER_ADDR, n);
 	ret = 0;
 out:
 	return ret;
-	}
+}
 
 
 

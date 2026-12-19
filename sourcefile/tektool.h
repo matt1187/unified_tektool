@@ -38,15 +38,20 @@
 
 #define MIN(_a, _b) ((_a) > (_b) ? (_b) : (_a))
 
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
-  #include <windows.h>
-  #include "ni488.h"
-  #include "usleep.c"
+#if defined(__MSDOS__) || defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
+#include <windows.h>
+#include "ni488.h"
+#include "usleep.c"            /* usleep() fuer Windows */
+#elif defined(__linux__)
+/* linux with linux-gpib */
+#include <unistd.h>            /* usleep(), sleep() */
+#include <gpib/ib.h>
+#elif defined(__APPLE__)
+/* MacOS with NI GPIB drivers */
+#include <unistd.h>            /* usleep(), sleep() */
+#include <ni4882.h>
 #else
-  #include <unistd.h>
-  #include <string.h>
-  #include <errno.h>
-  #include <gpib/ib.h>
+#error "Unknown compiler environment!"
 #endif
 
 
@@ -60,7 +65,9 @@ struct memory_write_cmd;
 static void hexdump(void *_buf, int len);
 static void build_csum(struct cmd_hdr *hdr);
 static int write_memory(uint32_t addr, uint8_t *buf, int len);
+static int flashing_memory(uint32_t addr, uint8_t *buf, int len);
 static int read_memory(uint32_t addr, uint8_t *buf, int len);
+static int start_function(uint32_t func);
 static void usage(void);
 static uint32_t to_number(char *s);
 static int flash_command(uint32_t base, uint8_t cmd);
