@@ -3,7 +3,7 @@
 Unified tektool is a tektool & tekfwtool from author "sschelle" with heavy modification.
 Unified tektool is capable to flashing of difference flash type (from old TDS540 to new TDS794D).
 Unified tektool Version 2 is improvement with embedded 68k code to running flash process on m68k cpu on tektronix DSO
-~~A disadvantage of unified tektool is low flash speed (With PCI GPIB card ~15 minute for TDS700C/D flash and up to 40 Minute for TDS500B/700A with 28F020)~~ 
+<s>A disadvantage of unified tektool is low flash speed (With PCI GPIB card ~15 minute for TDS700C/D flash and up to 40 Minute for TDS500B/700A with 28F020)</s>
 It is published under GPL V2, please follow it and don't make it closed and/or commercial variant.
 
 Full history -> https://www.eevblog.com/forum/repair/unified-tektool-released-!-(firmware-flash-tools-for-old-tds-series) and https://www.eevblog.com/forum/repair/tektronix-tdsxxx-tektool-tekfwtool-legal-modification/
