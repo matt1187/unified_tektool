@@ -32,6 +32,7 @@ Tektool works with command line in cmd from windows or terminal of linux.  Pleas
 - HEEEELLLLP ! `tektool -h`
 
 - Note: length is depent of flash type.
+
  ` 0x180000`          QPP         0x01a7  = 28F010 (AMD)            
  ` 0x300000`          QPP         0x012a  = 28F020 (AMD)            
  ` 0x180000`          QPP         0x89b4  = 28F010 (Intel)            
