@@ -33,13 +33,13 @@ Tektool works with command line in cmd from windows or terminal of linux.  Pleas
 
 - Note: length is depent of flash type.
 
- ` 0x180000`          QPP         0x01a7  = 28F010 (AMD)            
- ` 0x300000`          QPP         0x012a  = 28F020 (AMD)            
- ` 0x180000`          QPP         0x89b4  = 28F010 (Intel)            
- ` 0x300000`          QPP         0x89bd  = 28F020 (Intel)            
- ` 0x400000`          WSM         0x89a0  = 28F016SA
- ` 0x400000`          WSM         0x89a2  = 28F008SA
- ` 0x400000`          WSM         0xb0d0  = 28F160S5
+ ` 0x180000`          0x01a7  = 28F010 (AMD)            
+ ` 0x300000`          0x012a  = 28F020 (AMD)            
+ ` 0x180000`          0x89b4  = 28F010 (Intel)            
+ ` 0x300000`          0x89bd  = 28F020 (Intel)            
+ ` 0x400000`          0x89a0  = 28F016SA
+ ` 0x400000`          0x89a2  = 28F008SA
+ ` 0x400000`          0xb0d0  = 28F160S5
 
 
 - tipp for using of 28F010/020 flash, which it is tilted again.
