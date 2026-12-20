@@ -41,6 +41,7 @@ Tektool works with command line in cmd from windows or terminal of linux.  Pleas
  ` 0x400000`          WSM         0x89a2  = 28F008SA
  ` 0x400000`          WSM         0xb0d0  = 28F160S5
 
+
 - tipp for using of 28F010/020 flash, which it is tilted again.
 Replay proccess without zerofilling, if it is not yet successful.
 (not conform with datasheet of FLASH and in future: you would get difficult with reprogramming in future. But few zerofilling & erasing cycle may help)
